@@ -13,7 +13,6 @@ package de.jpx3.intave.module.feedback.key;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 import static de.jpx3.intave.IntaveControl.ENFORCE_CLASSIC_KEY_GENERATORS;

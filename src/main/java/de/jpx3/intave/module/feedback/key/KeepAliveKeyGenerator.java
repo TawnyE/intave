@@ -17,11 +17,7 @@ import de.jpx3.intave.packet.contract.PacketType;
 import de.jpx3.intave.packet.contract.immutable.*;
 import de.jpx3.intave.packet.contract.mutable.MutableKeepAliveOutPacket;
 import de.jpx3.intave.packet.wire.WirePackets;
-import de.jpx3.intave.packet.wire.connection.PingWirePacket;
 import de.jpx3.intave.user.User;
-
-import static de.jpx3.intave.module.feedback.FeedbackSender.PING_MASK;
-import static de.jpx3.intave.user.meta.ProtocolMetadata.VER_1_17;
 
 public final class KeepAliveKeyGenerator extends ShortKeyGenerator {
 	@Override

@@ -10,15 +10,13 @@ import java.security.NoSuchAlgorithmException;
 public final class HashAccess {
   public static String hashOf(File file) {
     StringBuilder jarChecksum = new StringBuilder();
-    try {
+    try (FileInputStream fis = new FileInputStream(file)) {
       MessageDigest md = MessageDigest.getInstance("SHA-256");// MD5
-      FileInputStream fis = new FileInputStream(file);
       byte[] dataBytes = new byte[8192];
       int nread;
       while ((nread = fis.read(dataBytes)) != -1) {
         md.update(dataBytes, 0, nread);
       }
-      fis.close();
       byte[] mdbytes = md.digest();
       for (byte mdbyte : mdbytes) {
         jarChecksum.append(Integer.toString((mdbyte & 0xff) + 0x100, 16).substring(1));
@@ -32,14 +30,13 @@ public final class HashAccess {
 
   public static String readHashFromStream(InputStream inputStream) {
     StringBuilder jarChecksum = new StringBuilder();
-    try {
+    try (InputStream stream = inputStream) {
       MessageDigest md = MessageDigest.getInstance("SHA-256");// MD5
       byte[] dataBytes = new byte[8192];
       int nread;
-      while ((nread = inputStream.read(dataBytes)) != -1) {
+      while ((nread = stream.read(dataBytes)) != -1) {
         md.update(dataBytes, 0, nread);
       }
-      inputStream.close();
       byte[] mdbytes = md.digest();
       for (byte mdbyte : mdbytes) {
         jarChecksum.append(Integer.toString((mdbyte & 0xff) + 0x100, 16).substring(1));
