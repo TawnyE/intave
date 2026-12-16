@@ -20,14 +20,12 @@ import de.jpx3.intave.check.interaction.Interaction;
 import de.jpx3.intave.check.interaction.raytrace.BlockInteraction;
 import de.jpx3.intave.check.interaction.raytrace.InteractionType;
 import de.jpx3.intave.packet.contract.Packet;
-import de.jpx3.intave.packet.contract.PacketType;
 import de.jpx3.intave.packet.contract.immutable.CookieRequestPacket;
 import de.jpx3.intave.packet.contract.immutable.PingPacket;
 import de.jpx3.intave.packet.contract.immutable.ResourcePackPushPacket;
 import de.jpx3.intave.packet.contract.immutable.ResourcePackStatusPacket;
 import de.jpx3.intave.packet.contract.mutable.MutableArmAnimationPacket;
 import de.jpx3.intave.packet.contract.mutable.MutableBlockChangedAckPacket;
-import de.jpx3.intave.packet.contract.mutable.MutableKeepAliveInPacket;
 import de.jpx3.intave.packet.event.PacketEventBus;
 import de.jpx3.intave.packet.event.PacketReceiveEvent;
 import de.jpx3.intave.packet.event.PacketSendEvent;
@@ -49,7 +47,6 @@ import org.bukkit.inventory.ItemStack;
 
 import static de.jpx3.intave.packet.contract.PacketType.Client.ARM_ANIMATION;
 import static de.jpx3.intave.packet.contract.PacketType.Server.BLOCK_CHANGED_ACK;
-import static de.jpx3.intave.packet.contract.PacketType.Server.PING;
 
 public final class NativePacketTests extends IntegrationTests {
   public NativePacketTests() {
