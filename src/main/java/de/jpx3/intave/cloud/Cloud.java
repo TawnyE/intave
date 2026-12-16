@@ -37,6 +37,7 @@ import de.jpx3.intave.executor.Synchronizer;
 import de.jpx3.intave.executor.task.Task;
 import de.jpx3.intave.executor.task.Tasks;
 import de.jpx3.intave.module.Modules;
+import de.jpx3.intave.user.MessageChannel;
 import de.jpx3.intave.user.User;
 import de.jpx3.intave.user.UserRepository;
 import net.md_5.bungee.api.chat.TextComponent;
@@ -102,7 +103,7 @@ public final class Cloud {
 		shuttingDown = true;
 		Session activeSession = session;
 		if (activeSession != null) {
-			activeSession.close();
+			activeSession.closeAfterPendingWrites();
 		}
 		if (keepAliveTask != null) {
 			keepAliveTask.cancel();
@@ -227,59 +228,48 @@ public final class Cloud {
 	public void sendPlayerPacket(
 		User user, LongFunction<? extends Packet<Serverbound>> generator
 	) {
-		if (!user.hasPlayer() || !isConnected()) {
-			return;
+		Session target = session;
+		if (target != null && target.active()) {
+			target.sendUserPacket(user, generator);
 		}
-		BackgroundExecutors.execute(() -> {
-			Session target = session;
-			if (target != null) {
-				target.sendUserPacket(user, generator);
-			}
-		});
 	}
 
 	public void requestViolationHistory(User user, Consumer<List<ViolationHistorySession>> callback) {
 		Objects.requireNonNull(callback, "callback");
-		if (!user.hasPlayer() || !isConnected()) {
+		Session target = session;
+		if (target == null || !target.active()) {
 			return;
 		}
-		UUID requestId = UUID.randomUUID();
-		BackgroundExecutors.execute(() -> {
-			Session target = session;
-			if (target != null) {
-				target.registerViolationHistoryCallback(requestId, callback);
-				target.sendUserPacket(user, id -> new ServerboundViolationHistoryRequest(id, requestId));
-			}
+		target.sendUserPacket(user, id -> {
+			UUID requestId = UUID.randomUUID();
+			target.registerViolationHistoryCallback(requestId, callback);
+			return new ServerboundViolationHistoryRequest(id, requestId);
 		});
 	}
 
 	public void requestPlaytime(User user, Consumer<PlaytimeOfDay[]> callback) {
 		Objects.requireNonNull(callback, "callback");
-		if (!user.hasPlayer()) {
+		Session target = session;
+		if (target == null) {
 			return;
 		}
-		UUID requestId = UUID.randomUUID();
-		BackgroundExecutors.execute(() -> {
-			Session target = session;
-			if (target != null) {
-				target.registerPlaytimeCallback(requestId, callback);
-				target.sendUserPacket(user, id -> new ServerboundRequestPlaytime(id, requestId));
-			}
+		target.sendUserPacket(user, id -> {
+			UUID requestId = UUID.randomUUID();
+			target.registerPlaytimeCallback(requestId, callback);
+			return new ServerboundRequestPlaytime(id, requestId);
 		});
 	}
 
 	public void requestIncidentId(User user, Consumer<String> callback) {
 		Objects.requireNonNull(callback, "callback");
-		if (!user.hasPlayer()) {
+		Session target = session;
+		if (target == null) {
 			return;
 		}
-		UUID requestId = UUID.randomUUID();
-		BackgroundExecutors.execute(() -> {
-			Session target = session;
-			if (target != null) {
-				target.registerIncidentIdCallback(requestId, callback);
-				target.sendUserPacket(user, id -> new ServerboundIncidentIdRequest(id, requestId));
-			}
+		target.sendUserPacket(user, id -> {
+			UUID requestId = UUID.randomUUID();
+			target.registerIncidentIdCallback(requestId, callback);
+			return new ServerboundIncidentIdRequest(id, requestId);
 		});
 	}
 
@@ -332,7 +322,7 @@ public final class Cloud {
 			return;
 		}
 		UserRepository.applyOnOnlineUsers(user -> {
-			if (user.player().hasPermission(ALERT_RECEIVE)) {
+			if (user.receives(MessageChannel.ALERTS)) {
 				user.sendMessage(message);
 			}
 		});
@@ -346,9 +336,7 @@ public final class Cloud {
 		if (target == null || !target.canSend(ServerboundCommand.class)) {
 			return false;
 		}
-		BackgroundExecutors.execute(() ->
-			target.sendUserPacket(user, playerId -> new ServerboundCommand(playerId, command))
-		);
+		target.sendUserPacket(user, playerId -> new ServerboundCommand(playerId, command));
 		return true;
 	}
 

@@ -30,6 +30,8 @@ import de.jpx3.intave.check.MetaCheckPart;
 import de.jpx3.intave.check.movement.environment.Pose;
 import de.jpx3.intave.connect.customclient.CustomClientSupportConfig;
 import de.jpx3.intave.entity.size.HitboxSize;
+import de.jpx3.intave.user.i18n.Language;
+import de.jpx3.intave.user.i18n.MessageRecipient;
 import de.jpx3.intave.module.actionbar.DisplayType;
 import de.jpx3.intave.module.feedback.EmptyFeedbackCallback;
 import de.jpx3.intave.module.feedback.FeedbackObserver;
@@ -45,7 +47,7 @@ import de.jpx3.intave.packet.event.PacketSendEvent;
 import de.jpx3.intave.packet.ConnectionState;
 import de.jpx3.intave.packet.injection.Binding;
 import de.jpx3.intave.packet.wire.WirePackets;
-import de.jpx3.intave.packet.wire.player.ExperienceWirePacket;
+import de.jpx3.intave.packet.contract.mutable.MutableExperiencePacket;
 import de.jpx3.intave.player.collider.complex.Collider;
 import de.jpx3.intave.player.collider.simple.SimpleCollider;
 import de.jpx3.intave.report.Report;
@@ -80,7 +82,7 @@ import java.util.function.Predicate;
  * @see PlayerUser
  * @see FallbackUser
  */
-public interface User {
+public interface User extends MessageRecipient {
   UUID id();
 
   /**
@@ -113,6 +115,7 @@ public interface User {
    */
   Player player();
 
+  @Override
   default String name() {
 	  if (hasPlayer()) {
 		  return player().getName();
@@ -387,6 +390,8 @@ public interface User {
    */
   int trustFactorSetting(String key);
 
+  void applyMessageChannels(long playerId, Set<String> active);
+
   /**
    * Retrieves whether a player is subscribed to a {@link MessageChannel}
    *
@@ -513,7 +518,7 @@ public interface User {
    */
   Material typeTranslationOf(Material source);
 
-  String actionDisplayOf(DisplayType type);
+  String actionDisplayOf(DisplayType type, Language language);
 
   @Deprecated
   String currentActionDisplay();
@@ -527,7 +532,7 @@ public interface User {
   @Deprecated
   void setOverrideActionDisplay(String overrideActionDisplay);
 
-  void pushActionDisplayToSubscribers(DisplayType type, String message);
+  void pushActionDisplayToSubscribers(DisplayType type, Function<Language, String> message);
 
   UUID actionTarget();
 
@@ -551,18 +556,10 @@ public interface User {
    */
   void kick(String reason);
 
-  /**
-   * Send a localized message to the player
-   *
-   * @param key  the key
-   * @param args the arguments
-   */
-  void message(String key, Object... args);
-
-  /**
-   * Send a message to the player, without localization
-   */
-  void sendMessage(String message);
+  @Override
+  default Language language() {
+    return Language.forLocale(meta().protocol().locale());
+  }
 
   void sendRichMessage(BaseComponent message);
 
@@ -597,7 +594,9 @@ public interface User {
 
   default void sendExperienceLevel(int level) {
     if (hasPlayer()) {
-      PacketSender.send(this, new ExperienceWirePacket(0, level, 0));
+      MutableExperiencePacket packet = WirePackets.createPlayPacket(PacketType.Server.EXPERIENCE, protocolVersion());
+      packet.setLevel(level);
+      PacketSender.send(this, packet);
     }
   }
 

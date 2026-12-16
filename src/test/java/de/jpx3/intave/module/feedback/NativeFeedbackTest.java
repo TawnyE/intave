@@ -17,10 +17,13 @@ import de.jpx3.intave.block.shape.BlockShapes;
 import de.jpx3.intave.block.type.BlockTypeAccess;
 import de.jpx3.intave.codec.ByteBufStreamCodecs;
 import de.jpx3.intave.command.stages.BaseStage;
+import de.jpx3.intave.entity.size.HitboxSize;
+import de.jpx3.intave.entity.type.EntityTypeData;
 import de.jpx3.intave.item.ItemStack;
 import de.jpx3.intave.module.debug.DebugBoxRenderer;
 import de.jpx3.intave.module.dispatch.MovementDispatcher;
 import de.jpx3.intave.module.linker.packetperfect.PacketPerfectSubscriptionLinker;
+import de.jpx3.intave.module.tracker.entity.Entity;
 import de.jpx3.intave.module.tracker.player.InventoryTracker;
 import de.jpx3.intave.packet.ConnectionState;
 import de.jpx3.intave.packet.PacketDirection;
@@ -64,6 +67,7 @@ import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -80,7 +84,7 @@ class NativeFeedbackTest {
 	void simulatedLossAppliesToOneConnectionForStandaloneAndBundledFeedback() throws Exception {
 		try (NativeFeedbackTestSupport feedback = new NativeFeedbackTestSupport()) {
 			feedback.linker.linkSubscriptionsIn(feedback.sender);
-			for (int protocol : new int[]{47, 762, 766}) {
+			for (int protocol : new int[]{5, 47, 762, 766}) {
 				EmbeddedChannel channel = new EmbeddedChannel();
 				channel.pipeline().addLast("via-decoder", new ChannelInboundHandlerAdapter());
 				channel.pipeline().addLast("via-encoder", new ChannelOutboundHandlerAdapter());
@@ -93,6 +97,7 @@ class NativeFeedbackTest {
 								case "hasPlayer": return true;
 								case "binding": return binding;
 								case "protocolVersion": return protocol;
+								case "sendTranslatedMessage", "translation", "language": return InvocationHandler.invokeDefault(proxy, method, args);
 								case "sendMessage": messages.add((String) args[0]); return null;
 								default: return method.invoke(fallback, args);
 							}
@@ -116,7 +121,7 @@ class NativeFeedbackTest {
 					assertEquals(PacketType.Server.KEEP_ALIVE_OUT, sent.get(0).type());
 					Packet request = parent.sendBefore().get(0);
 					assertFeedbackType(protocol, request.type(), true);
-					Packet unrelated = protocol == 47 ? TransactionWirePacket.responsePrompting(Short.MAX_VALUE)
+					Packet unrelated = protocol <= 47 ? TransactionWirePacket.responsePrompting(Short.MAX_VALUE)
 						: WirePackets.createPlayPacket((PacketType.Server) request.type(), protocol);
 					assertEquals(1, PacketEventBus.dispatch(new PacketSendEvent(user, unrelated)).size());
 					User otherFallback = UserFactory.createFallback();
@@ -149,7 +154,7 @@ class NativeFeedbackTest {
 			feedback.register(new DebugBoxRenderer());
 			PacketPerfectSubscriptionLinker linker = feedback.linker;
 			FeedbackSender sender = feedback.sender;
-			for (int protocol : new int[]{47, 755, 761, 762, 764, 765, 766, 767, 768, 773, 776, 777}) {
+			for (int protocol : new int[]{5, 47, 755, 761, 762, 764, 765, 766, 767, 768, 773, 776, 777}) {
 				UUID uuid = UUID.randomUUID();
 				Player player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class}, (proxy, method, args) -> {
 					if (method.getName().equals("getUniqueId")) return uuid;
@@ -174,6 +179,7 @@ class NativeFeedbackTest {
 							MessageChannel channel = (MessageChannel) args[0];
 							if (!channels.remove(channel)) channels.add(channel);
 							return null;
+						case "sendTranslatedMessage", "translation", "language": return InvocationHandler.invokeDefault(proxy, method, args);
 						case "sendMessage": messages.add((String) args[0]); return null;
 						default: return method.invoke(fallback, args);
 					}
@@ -368,6 +374,19 @@ class NativeFeedbackTest {
 			occupiedBlock.set(new BlockCacheEntry(BlockShapes.emptyShape(), BlockShapes.emptyShape(), BlockTypeAccess.NETHER_PORTAL, 0));
 			PacketEventBus.dispatch(new PacketReceiveEvent(user, packet));
 			assertFalse(inventory.inventoryOpen(), "Opening inside a nether portal is ignored");
+			if (protocol == 47) {
+				// 1.8.9 BlockPortal ignores passengers. E still sends OPEN_INVENTORY in a minecart.
+				var cart = new Entity(10, new EntityTypeData("Minecart", HitboxSize.of(0.98F, 0.7F), 1, false, 0), false);
+				user.meta().movement().restoreRecordedVehicle(cart);
+				try {
+					assertFalse(inventory.inventoryOpen());
+					PacketEventBus.dispatch(new PacketReceiveEvent(user, packet));
+					assertTrue(inventory.inventoryOpen(), "Minecart passenger can open inventory inside portal blocks");
+					assertTrue(inventory.forceInventoryOnClickOpen);
+				} finally {
+					user.meta().movement().restoreRecordedVehicle(null);
+				}
+			}
 			occupiedBlock.set(BlockCacheEntry.empty());
 			for (boolean cancelled : new boolean[]{false, true}) {
 				inventory.updateInventoryOpenState(false);
@@ -384,7 +403,11 @@ class NativeFeedbackTest {
 		int protocol = user.protocolVersion();
 		OpenScreenPacket ordinary = WirePackets.createPlayPacket(PacketType.Server.OPEN_WINDOW, protocol);
 		OpenScreenPacket beacon = roundTrip(PacketDirection.CLIENTBOUND, PacketType.Server.OPEN_WINDOW, protocol, output -> {
-			if (protocol < 477) {
+			if (protocol == 5) {
+				output.writeByte(1).writeByte(7);
+				ByteBufStreamCodecs.VARINT_STRING.encode(output, "Custom");
+				output.writeByte(1).writeBoolean(true);
+			} else if (protocol < 477) {
 				output.writeByte(1);
 				ByteBufStreamCodecs.VARINT_STRING.encode(output, "minecraft:beacon");
 				ByteBufStreamCodecs.VARINT_STRING.encode(output, "\"Custom\"");

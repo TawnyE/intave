@@ -94,6 +94,11 @@ public final class RotationSnapHeuristic extends ClassicHeuristic<RotationSnapHe
   public void receiveMovementPacket(User user, PlayerMovement packet) {
     if (user.meta().movement().ignoresMovement(packet) || packet.isVehicleMove()) return;
     RotationSnapHeuristicMeta meta = metaOf(user);
+    if (user.meta().movement().serverRotationReply) {
+      // The client immediately echoes a server turn. Start the next comparison at that new view.
+      prepareNextTick(meta, 0, user);
+      return;
+    }
     if (packet.hasRotation()) meta.rotationPacketCounter++;
     if (user.meta().movement().isRiderLook(packet)) return;
     Player player = user.player();
@@ -201,19 +206,19 @@ public final class RotationSnapHeuristic extends ClassicHeuristic<RotationSnapHe
       double vl = calculateViolation(valueOfSnap, changedLookToEntity, user, liteFlag);
       liteFlag = false;
 
-      handleConfidence(user, (int) vl, "rotation snapped suspiciously", details);
+      handleConfidence(user, (int) vl, "violation.snapped", details);
     }
 
     if (liteFlag) {
       String details = "yaw: " + MathHelper.formatDouble(meta.yawMotions[0], 2);
       int addedViolationLevel = 30;
-      handleConfidence(user, addedViolationLevel, "rotation snapped suspiciously while scaffolding", details);
+      handleConfidence(user, addedViolationLevel, "violation.scaffoldSnap", details);
     }
 
     prepareNextTick(meta, yawMotion, user);
   }
 
-  private void handleConfidence(User user, int violationToAdd, String message, String details) {
+  private void handleConfidence(User user, int violationToAdd, String messageKey, String details) {
     RotationSnapHeuristicMeta meta = metaOf(user);
 
     meta.internalViolation += violationToAdd;
@@ -225,7 +230,7 @@ public final class RotationSnapHeuristic extends ClassicHeuristic<RotationSnapHe
         details += ", protocol: " + user.protocolVersion();
       }
 
-      flag(user, message, details);
+      flag(user, messageKey, details);
     } else if (meta.internalViolation > 5) {
       // flag(user, message, details + ", debug");
     }

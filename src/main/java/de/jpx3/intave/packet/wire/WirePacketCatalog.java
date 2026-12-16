@@ -30,6 +30,7 @@ import de.jpx3.intave.packet.wire.payload.*;
 import de.jpx3.intave.packet.wire.player.*;
 import de.jpx3.intave.packet.wire.recipe.PlaceRecipeWirePacket;
 import de.jpx3.intave.packet.wire.scoreboard.*;
+import de.jpx3.intave.packet.wire.tabcomplete.CommandsWirePacket;
 import de.jpx3.intave.packet.wire.tabcomplete.TabCompleteRequestWirePacket;
 import de.jpx3.intave.packet.wire.tabcomplete.TabCompleteResponseWirePacket;
 import de.jpx3.intave.packet.wire.vehicle.VehicleMoveWirePacket;
@@ -57,7 +58,6 @@ final class WirePacketCatalog {
 			AbilityOutWirePacket.class,
 			BlockChangedAckWirePacket.class,
 			BlockBreakAckWirePacket.class,
-			MapChunkBulkWirePacket.class,
 			ChunkBatchStartWirePacket.class,
 			ChunkBatchFinishedWirePacket.class,
 			ChunkBatchReceivedWirePacket.class,
@@ -78,8 +78,6 @@ final class WirePacketCatalog {
 			InteractEntityWirePacket.class,
 			HeldItemSlotWirePacket.class,
 			PickItemWirePacket.class,
-			PayloadInWirePacket.class,
-			PayloadOutWirePacket.class,
 			SpawnEntityExperienceOrbWirePacket.class,
 			SpawnEntityPaintingWirePacket.class,
 			SpawnEntityWeatherWirePacket.class,
@@ -88,9 +86,6 @@ final class WirePacketCatalog {
 			WorldParticlesWirePacket.class,
 			CustomSoundEffectWirePacket.class,
 			NamedSoundEffectWirePacket.class,
-			BedUseWirePacket.class,
-			ExperienceWirePacket.class,
-			UpdateHealthWirePacket.class,
 			PlayerInfoRemoveWirePacket.class,
 			TitleAnimationWirePacket.class,
 			ClearTitlesWirePacket.class,
@@ -106,6 +101,12 @@ final class WirePacketCatalog {
 			GameStateChangeWirePacket.class
 		));
 		packets.addAll(AbilityInWirePacket.registeredClasses());
+		packets.addAll(MapChunkBulkWirePacket.registeredClasses());
+		packets.addAll(PayloadOutWirePacket.registeredClasses());
+		packets.addAll(PayloadInWirePacket.registeredClasses());
+		packets.addAll(BedUseWirePacket.registeredClasses());
+		packets.addAll(ExperienceWirePacket.registeredClasses());
+		packets.addAll(UpdateHealthWirePacket.registeredClasses());
 		packets.addAll(ArmAnimationWirePacket.registeredClasses());
 		packets.addAll(AttachEntityWirePacket.registeredClasses());
 		packets.addAll(EntityAttributesWirePacket.registeredClasses());
@@ -172,6 +173,7 @@ final class WirePacketCatalog {
 		packets.addAll(BlockActionWirePacket.registeredClasses());
 		packets.addAll(SingleBlockChangeWirePacket.registeredClasses());
 		packets.addAll(SignUpdateWirePacket.registeredClasses());
+		packets.addAll(CommandsWirePacket.registeredClasses());
 		packets.addAll(TabCompleteRequestWirePacket.registeredClasses());
 		packets.addAll(TabCompleteResponseWirePacket.registeredClasses());
 		packets.addAll(TeleportAcceptWirePacket.registeredClasses());

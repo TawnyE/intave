@@ -13,6 +13,7 @@ package de.jpx3.intave.packet.wire.chunk;
 
 /** Packet and section format boundaries from the matching client sources. */
 enum MapChunkFormat {
+	COMPRESSED(5, 6),
 	LEGACY_MASK(47, 107),
 	VARINT_MASK(107, 110),
 	BLOCK_ENTITIES(110, 393),
@@ -24,7 +25,8 @@ enum MapChunkFormat {
 	BITSET_MASK(755, 757),
 	LIGHT(757, 763),
 	WITHOUT_TRUST_EDGES(763, 764),
-	UNNAMED_NBT(764, 770),
+	UNNAMED_NBT(764, 769),
+	SEVEN_BIT_BIOMES(769, 770),
 	REGISTRY_HEIGHTMAPS(770, 775),
 	FLUID_COUNTS(775, 777),
 	BYTE_LIGHT_MASKS(777, 778),

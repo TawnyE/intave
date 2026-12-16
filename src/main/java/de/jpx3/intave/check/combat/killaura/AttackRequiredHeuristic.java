@@ -93,7 +93,7 @@ public final class AttackRequiredHeuristic extends ClassicHeuristic<AttackRequir
     AttackRequiredMeta meta = metaOf(user);
     try {
       boolean tickEnd = packet instanceof ClientTickEndPacket;
-      if (user.protocolVersion() == VER_1_8 || tickEnd) {
+      if (user.protocolVersion() <= VER_1_8 || tickEnd) {
         evaluateTick(user, meta, tickEnd);
       }
     } finally {
@@ -132,7 +132,7 @@ public final class AttackRequiredHeuristic extends ClassicHeuristic<AttackRequir
     long timeToLastFlag = now - meta.lastFlag;
     if (timeToLastFlag < 20_000 && timeToLastFlag > 1500) {
       int vl = (meta.vl += 200) / 200;
-      if (vl >= 2) flag(user, "missed attack packet", "vl: " + vl);
+      if (vl >= 2) flag(user, "violation.attackPacket", "vl: " + vl);
     }
     meta.lastFlag = now;
   }

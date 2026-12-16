@@ -27,9 +27,9 @@ import de.jpx3.intave.module.violation.placeholder.PlaceholderContext;
 import de.jpx3.intave.module.violation.placeholder.ViolationPlaceholderContext;
 import de.jpx3.intave.module.violation.placeholder.ViolationPlaceholderContext.DetailScope;
 import de.jpx3.intave.user.MessageChannel;
-import de.jpx3.intave.user.MessageChannelSubscriptions;
 import de.jpx3.intave.user.User;
 import de.jpx3.intave.user.UserRepository;
+import de.jpx3.intave.user.i18n.Language;
 import de.jpx3.intave.user.meta.ViolationMetadata;
 import de.jpx3.intave.user.storage.LongTermViolationStorage;
 import net.md_5.bungee.api.ChatColor;
@@ -350,16 +350,14 @@ public final class ViolationProcessor extends Module {
 
   public void broadcastVerbose(Player target, ViolationContext violationContext) {
     for (MessageChannel verboseMessageChannel : VERBOSE_MESSAGE_CHANNELS) {
-      Collection<Player> receivers = MessageChannelSubscriptions.receiverOf(verboseMessageChannel);
+      Collection<Player> receivers = verboseMessageChannel.receivers();
       if (receivers.isEmpty()) {
         return;
       }
       PlaceholderContext violationPlaceholder = violationContext.violation().placeholder();
-      PlaceholderContext violationContextPlaceholder = violationContext.placeholder(DetailScope.FULL);
       Map<String, String> granular = violationContext.violation().granular();
-      String message = MessageFormatter.resolveVerboseMessage(
-        target, violationPlaceholder.merge(violationContextPlaceholder), verboseMessageChannel == MessageChannel.VIOLATION_SIMPLE ? ViolationOutputMode.SIMPLE : ViolationOutputMode.FINE
-      );
+      ViolationOutputMode mode = verboseMessageChannel == MessageChannel.VIOLATION_SIMPLE ? ViolationOutputMode.SIMPLE : ViolationOutputMode.FINE;
+      Map<Language, String> messages = new EnumMap<>(Language.class);
       for (Player receiver : receivers) {
         User receiverUser = UserRepository.userOf(receiver);
         if (!receiverUser.receives(verboseMessageChannel)) {
@@ -367,24 +365,22 @@ public final class ViolationProcessor extends Module {
         }
         Predicate<Player> constraint = receiverUser.channelPlayerConstraint(verboseMessageChannel);
         if (constraint == null || constraint.test(target)) {
-          synchronizedMessage(receiver, message, granular);
+          String message = messages.computeIfAbsent(receiverUser.language(), language -> {
+            ViolationPlaceholderContext context = violationContext.placeholder(DetailScope.FULL, language);
+            return MessageFormatter.resolveVerboseMessage(target, violationPlaceholder.merge(context), mode, language);
+          });
+          receiverUser.sendRichMessage(verboseComponent(message, granular));
         }
       }
     }
   }
 
-  private void synchronizedMessage(Player player, String message, Map<String, String> granularInfos) {
-    User user = UserRepository.userOf(player);
-    if (Synchronizer.isSynchronized(user)) {
-      // Send spigot message with hoverable text
-      TextComponent textComponent = new TextComponent(TextComponent.fromLegacyText(message));
-      if (!granularInfos.isEmpty()) {
-        textComponent.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, formatGranularInfos(granularInfos)));
-      }
-      player.spigot().sendMessage(textComponent);
-    } else {
-      Synchronizer.synchronize(user, () -> synchronizedMessage(player, message, granularInfos));
+  private TextComponent verboseComponent(String message, Map<String, String> granularInfos) {
+    TextComponent textComponent = new TextComponent(TextComponent.fromLegacyText(message));
+    if (!granularInfos.isEmpty()) {
+      textComponent.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, formatGranularInfos(granularInfos)));
     }
+    return textComponent;
   }
 
   private BaseComponent[] formatGranularInfos(Map<String, String> granularInfos) {

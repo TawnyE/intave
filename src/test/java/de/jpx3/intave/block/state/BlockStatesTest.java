@@ -12,9 +12,11 @@
 package de.jpx3.intave.block.state;
 
 import com.google.gson.JsonParser;
+import de.jpx3.intave.block.Material;
 import de.jpx3.intave.resource.Resources;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
 import java.util.Map;
 
 import static de.jpx3.intave.codec.JsonStreamCodecs.decodeFromString;
@@ -26,6 +28,15 @@ final class BlockStatesTest {
 	void protocolsShareTheInstanceForTheirRegistryFile() {
 		assertNotSame(BlockStates.registryFor(393), BlockStates.registryFor(401));
 		assertSame(BlockStates.registryFor(401), BlockStates.registryFor(404)); // 1.13.1 added the dead corals
+	}
+
+	@Test
+	void protocolFiveOnlyAcceptsBlockStatesPresentInTheLegacyClient() {
+		for (int id : new int[]{17, 305, 165 << 4, 166 << 4, 168 << 4, 176 << 4}) {
+			assertTrue(BlockStates.clientStateId(47, id, 5).isEmpty(), "Unexpected state " + id);
+			assertThrows(IllegalArgumentException.class, () -> BlockStates.stateOf(5, id));
+		}
+		assertEquals(171 << 4, BlockStates.clientStateId(47, 171 << 4, 5).orElseThrow());
 	}
 
 	@Test
@@ -150,18 +161,26 @@ final class BlockStatesTest {
 
 	@Test
 	void roundTripsBundledLegacyAndModernTables() {
-		for (String version : new String[]{"1.8.8", "1.13.2", "1.21.4"}) {
+		for (String version : new HashSet<>(Index.get().protocols().values())) {
 			String json = Resources.resourceFromJarOrBuild("registry/block_states/" + version + ".json").readAsString();
 			BlockStates registry = decodeFromString(BlockStates.JSON_CODEC, json);
-			assertEquals(new JsonParser().parse(json), encodeToTree(BlockStates.JSON_CODEC, registry), version);
+			assertEquals(JsonParser.parseString(json), encodeToTree(BlockStates.JSON_CODEC, registry), version);
 		}
 	}
 
 	@Test
+	void rejectsUnknownMaterialsAndOverridesOutsideTheBlockRange() {
+		String table = "{\"schemaVersion\":2,\"legacy\":false,\"blocks\":[[0,\"minecraft:test\",[],0,%s]]}";
+		assertThrows(IllegalArgumentException.class, () -> decodeFromString(BlockStates.JSON_CODEC, table.formatted("\"UNKNOWN_MATERIAL\"")));
+		assertThrows(IllegalStateException.class, () -> decodeFromString(BlockStates.JSON_CODEC, table.formatted("\"STONE\",{\"1\":\"WATER\"}")));
+	}
+
+	@Test
 	void appliesOnlySuppliedPropertiesToTheNativeDefault() {
-		String json = "{\"blocks\":[[0,\"minecraft:test\",[[\"z\",[\"x\",\"y\",\"z\"]],[\"a\",[\"true\",\"false\"]]],3]],"
-			+ "\"legacy\":false,\"schemaVersion\":1}";
+		String json = "{\"blocks\":[[0,\"minecraft:test\",[[\"z\",[\"x\",\"y\",\"z\"]],[\"a\",[\"true\",\"false\"]]],3,\"STONE\"]],"
+			+ "\"legacy\":false,\"schemaVersion\":2}";
 		BlockStates registry = decodeFromString(BlockStates.JSON_CODEC, json);
+		assertSame(Material.STONE, registry.find("minecraft:test", Map.of()).material());
 		assertEquals(3, registry.find("minecraft:test", Map.of()).id());
 		assertEquals(5, registry.find("minecraft:test", Map.of("z", "z")).id());
 		assertEquals(2, registry.find("minecraft:test", Map.of("a", "true")).id());
@@ -174,9 +193,11 @@ final class BlockStatesTest {
 
 	@Test
 	void keepsCanonicalCauldronDefaultsSeparate() {
-		String json = "{\"schemaVersion\":1,\"legacy\":false,\"blocks\":[[0,\"minecraft:cauldron\","
-			+ "[[\"level\",[\"0\",\"1\",\"2\",\"3\"]]],0]]}";
+		String json = "{\"schemaVersion\":2,\"legacy\":false,\"blocks\":[[0,\"minecraft:cauldron\","
+			+ "[[\"level\",[\"0\",\"1\",\"2\",\"3\"]]],0,\"CAULDRON\","
+			+ "{\"1\":\"WATER_CAULDRON\",\"2\":\"WATER_CAULDRON\",\"3\":\"WATER_CAULDRON\"}]]}";
 		BlockStates registry = decodeFromString(BlockStates.JSON_CODEC, json);
+		assertSame(Material.WATER_CAULDRON, registry.find("minecraft:water_cauldron", Map.of("level", "3")).material());
 		assertEquals(0, registry.find("minecraft:cauldron", Map.of()).id());
 		assertEquals(1, registry.find("minecraft:water_cauldron", Map.of()).id());
 		assertNull(registry.find("minecraft:cauldron", Map.of("level", "1")));

@@ -30,7 +30,7 @@ public final class TabCompleteResponseWirePacket {
 	private TabCompleteResponseWirePacket() {}
 
 	public static List<Class<?>> registeredClasses() {
-		return Arrays.asList(Protocol47.class, Protocol393.class, Protocol765.class);
+		return Arrays.asList(Protocol5.class, Protocol393.class, Protocol765.class);
 	}
 
 	private static final class Suggestion {
@@ -52,7 +52,27 @@ public final class TabCompleteResponseWirePacket {
 			tooltipCodec = componentCodec == null ? null : optionalCodecOf(componentCodec);
 		}
 
+		@Override public int transactionId() { return id; }
+
 		@Override public int replacementStart() { return tooltipCodec == null ? -1 : start; }
+
+		@Override public int replacementLength() { return tooltipCodec == null ? -1 : length; }
+
+		@Override public void setReplacementRange(int start, int length) {
+			if (tooltipCodec == null) throw new UnsupportedOperationException("Legacy completions have no replacement range");
+			if (start < 0 || length < 0) throw new IllegalArgumentException("Negative replacement range");
+			this.start = start;
+			this.length = length;
+			markMutated();
+		}
+
+		@Override public void addSuggestion(String text) {
+			for (Suggestion suggestion : suggestions) {
+				if (suggestion.text.equalsIgnoreCase(text)) return;
+			}
+			suggestions.add(new Suggestion(text, null));
+			markMutated();
+		}
 
 		@Override public List<String> suggestions() {
 			List<String> result = new ArrayList<>(suggestions.size());
@@ -105,10 +125,10 @@ public final class TabCompleteResponseWirePacket {
 		}
 	}
 
-	static final class Protocol47 extends Base {
-		static final StreamCodec<ByteBuf, ByteBuf, Protocol47> STREAM_CODEC = codec(Protocol47::new);
-		Protocol47() { super(null); }
-		@Override public boolean appliesTo(int protocol) { return protocol >= 47 && protocol < 393; }
+	static final class Protocol5 extends Base {
+		static final StreamCodec<ByteBuf, ByteBuf, Protocol5> STREAM_CODEC = codec(Protocol5::new);
+		Protocol5() { super(null); }
+		@Override public boolean appliesTo(int protocol) { return (protocol == 5 || protocol >= 47) && protocol < 393; }
 	}
 
 	static final class Protocol393 extends Base {

@@ -18,6 +18,7 @@ import de.jpx3.intave.IntaveLogger;
 import de.jpx3.intave.IntavePlugin;
 import de.jpx3.intave.access.IntaveInternalException;
 import de.jpx3.intave.access.player.trust.TrustFactor;
+import de.jpx3.intave.adapter.MinecraftVersions;
 import de.jpx3.intave.annotate.Nullable;
 import de.jpx3.intave.block.cache.BlockCache;
 import de.jpx3.intave.block.cache.BlockCaches;
@@ -47,7 +48,7 @@ import de.jpx3.intave.packet.contract.mutable.MutableEntityVelocityPacket;
 import de.jpx3.intave.packet.event.PacketSendEvent;
 import de.jpx3.intave.packet.injection.Binding;
 import de.jpx3.intave.packet.wire.WirePackets;
-import de.jpx3.intave.packet.wire.player.UpdateHealthWirePacket;
+import de.jpx3.intave.packet.contract.mutable.MutableUpdateHealthPacket;
 import de.jpx3.intave.player.FaultKicks;
 import de.jpx3.intave.player.collider.Colliders;
 import de.jpx3.intave.player.collider.complex.Collider;
@@ -58,6 +59,7 @@ import de.jpx3.intave.share.Motion;
 import de.jpx3.intave.share.MovementCorrection;
 import de.jpx3.intave.share.PositionMoveRotation;
 import de.jpx3.intave.share.Relative;
+import de.jpx3.intave.user.i18n.Language;
 import de.jpx3.intave.user.meta.CheckCustomMetadata;
 import de.jpx3.intave.user.meta.ConnectionMetadata;
 import de.jpx3.intave.user.meta.MetadataBundle;
@@ -94,13 +96,13 @@ final class PlayerUser implements User {
   private final Reference<Object> playerHandle;
 	private final MetadataBundle metadata;
   private final PermissionCache permissionCache;
-  private final List<MessageChannel> receivingUserChannels = new ArrayList<>();
+  private final MessageChannelSubscriptions subscriptions;
   private final Map<MessageChannel, Predicate<Player>> channelConstraints = Maps.newEnumMap(MessageChannel.class);
   private final Map<Material, Material> typeTranslations = Maps.newEnumMap(Material.class);
   private final BlockCache blockStateAccess;
   private final long birth = System.currentTimeMillis();
   private final Map<UUID, DisplayType> actionSubscriptions = GarbageCollector.watch(Maps.newConcurrentMap());
-  private final Map<DisplayType, String> actionDisplay = Maps.newConcurrentMap();
+  private final Map<DisplayType, Function<Language, String>> actionDisplay = Maps.newConcurrentMap();
   private final UserContext playerPlaceholderContext = UserContext.createFor(this);
   private final PlayerContext playerContext;
   private final PlayerStorage storage;
@@ -127,6 +129,7 @@ final class PlayerUser implements User {
   PlayerUser(Player player, @Nullable Binding binding) {
     this.binding = binding;
     this.player = new WeakReference<>(player);
+    this.subscriptions = new MessageChannelSubscriptions(this);
     this.playerHandle = new WeakReference<>(ReflectiveHandleAccess.handleOf(player));
 	  this.metadata = new MetadataBundle(player, this);
     this.permissionCache = ExpiringPermissionCache.withDefaultExpirationTime();
@@ -139,6 +142,14 @@ final class PlayerUser implements User {
     this.storage = Storages.emptyPlayerStorageFor(player.getUniqueId());
     this.poseSizes = Pose.poseSizesByVersion(metadata.protocol().protocolVersion());
     this.metadata.setup();
+    // Initial settings can arrive in configuration, before play packet tracking.
+    if (MinecraftVersions.VER1_20_2.atOrAbove()) {
+      try {
+        metadata.protocol().setLocale((String) Player.class.getMethod("getLocale").invoke(player));
+      } catch (ReflectiveOperationException ignored) {
+        // Older Bukkit APIs only provide the locale through subsequent settings packets.
+      }
+    }
   }
 
   @Override
@@ -347,28 +358,18 @@ final class PlayerUser implements User {
   }
 
   @Override
+  public void applyMessageChannels(long playerId, Set<String> active) {
+    subscriptions.apply(playerId, active);
+  }
+
+  @Override
   public boolean receives(MessageChannel channel) {
-    boolean receives = receivesCurrently(channel);
-    if (receives && !BukkitPermissionCheck.permissionCheck(player(), channel.permission())) {
-      toggleReceive(channel);
-      return false;
-    }
-    return receives;
+    return subscriptions.active(channel) && BukkitPermissionCheck.permissionCheck(player(), channel.permission());
   }
 
   @Override
   public void toggleReceive(MessageChannel channel) {
-    boolean remove = receivesCurrently(channel);
-    if (remove) {
-      receivingUserChannels.remove(channel);
-    } else {
-      receivingUserChannels.add(channel);
-    }
-    MessageChannelSubscriptions.setChannelActivation(player(), channel, !remove);
-  }
-
-  private boolean receivesCurrently(MessageChannel channel) {
-    return receivingUserChannels.contains(channel);
+    subscriptions.toggle(channel);
   }
 
   @Override
@@ -461,8 +462,9 @@ final class PlayerUser implements User {
     return typeTranslations.get(source);
   }
 
-  public String actionDisplayOf(DisplayType type) {
-    return actionDisplay.get(type);
+  public String actionDisplayOf(DisplayType type, Language language) {
+    Function<Language, String> display = actionDisplay.get(type);
+    return display == null ? null : display.apply(language);
   }
 
   public String currentActionDisplay() {
@@ -481,7 +483,7 @@ final class PlayerUser implements User {
     this.overrideActionDisplay = overrideActionDisplay;
   }
 
-  public void pushActionDisplayToSubscribers(DisplayType type, String message) {
+  public void pushActionDisplayToSubscribers(DisplayType type, Function<Language, String> message) {
     if (message == null) {
       return;
     }
@@ -538,11 +540,6 @@ final class PlayerUser implements User {
   }
 
   @Override
-  public void message(String key, Object... args) {
-
-  }
-
-  @Override
   public void sendMessage(String message) {
     if (message != null) deliverChat(player -> player.sendMessage(message));
   }
@@ -591,9 +588,7 @@ final class PlayerUser implements User {
   @Override
   public void unregister() {
     HurttimeModifier.removeNoDamageTickChangeOf(this);
-    for (MessageChannel value : MessageChannel.values()) {
-      MessageChannelSubscriptions.setChannelActivation(player(), value, false);
-    }
+    subscriptions.unregister();
   }
 
   @Override
@@ -661,7 +656,11 @@ final class PlayerUser implements User {
 
   private void sendStatsUpdate(Player player, int foodLevel, float saturationLevel) {
     float healthScale = (float) (player.isHealthScaled() ? player.getHealth() * player.getHealthScale() / player.getMaxHealth() : player.getHealth());
-    PacketSender.send(this, new UpdateHealthWirePacket(healthScale, foodLevel, saturationLevel));
+    MutableUpdateHealthPacket packet = WirePackets.createPlayPacket(PacketType.Server.UPDATE_HEALTH, protocolVersion());
+    packet.setHealth(healthScale);
+    packet.setFoodLevel(foodLevel);
+    packet.setSaturation(saturationLevel);
+    PacketSender.send(this, packet);
   }
 
   @Override

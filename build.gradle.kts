@@ -95,6 +95,7 @@ repositories {
       includeModule("com.viaversion", "nbt")
       includeModule("com.viaversion", "viaversion")
       includeModule("com.viaversion", "viabackwards")
+      includeModule("com.viaversion", "viarewind")
     }
   }
   maven { url = uri("https://repo.papermc.io/repository/maven-public/") }
@@ -114,6 +115,7 @@ val viaRunPlugins = configurations.create("viaRunPlugins") {
 dependencies {
   viaRunPlugins("com.viaversion:viaversion:latest.release")
   viaRunPlugins("com.viaversion:viabackwards:latest.release")
+  viaRunPlugins("com.viaversion:viarewind:latest.release")
 
   // Spigot
   compileOnly("org.spigotmc:spigot-api:1.12.2-R0.1-SNAPSHOT")
@@ -131,7 +133,7 @@ dependencies {
 
   // Bundled libraries.
   implementation("ac.intave:samples:0.0.17") { isTransitive = false }
-  implementation("ac.intave:cloud-protocol:0.0.12") { isTransitive = false }
+  implementation("ac.intave:cloud-protocol:0.0.14") { isTransitive = false }
   implementation("it.unimi.dsi:fastutil:8.5.18")
   implementation("com.viaversion:nbt:5.4.1")
   implementation("net.bytebuddy:byte-buddy:1.18.2")
@@ -156,6 +158,12 @@ dependencies {
   testImplementation("org.junit.jupiter:junit-jupiter-api:5.10.2")
   testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.2")
   testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.register<JavaExec>("generateBlockMaterials") {
+  description = "Refreshes the Material enum from the bundled block state registries."
+  classpath = sourceSets.test.get().runtimeClasspath
+  mainClass.set("de.jpx3.intave.block.state.MaterialGenerator")
 }
 
 val benchmarkSourceSet = sourceSets.create("bench") {

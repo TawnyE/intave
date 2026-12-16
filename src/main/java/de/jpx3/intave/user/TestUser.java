@@ -39,6 +39,7 @@ import de.jpx3.intave.share.Motion;
 import de.jpx3.intave.share.MovementCorrection;
 import de.jpx3.intave.share.PositionMoveRotation;
 import de.jpx3.intave.share.Relative;
+import de.jpx3.intave.user.i18n.Language;
 import de.jpx3.intave.user.meta.CheckCustomMetadata;
 import de.jpx3.intave.user.meta.MetadataBundle;
 import de.jpx3.intave.user.permission.PermissionCache;
@@ -264,6 +265,10 @@ final class TestUser implements User {
   }
 
   @Override
+  public void applyMessageChannels(long playerId, Set<String> active) {
+  }
+
+  @Override
   public boolean receives(MessageChannel channel) {
     return false;
   }
@@ -344,7 +349,7 @@ final class TestUser implements User {
   }
 
   @Override
-  public String actionDisplayOf(DisplayType type) {
+  public String actionDisplayOf(DisplayType type, Language language) {
     return null;
   }
 
@@ -369,7 +374,7 @@ final class TestUser implements User {
   }
 
   @Override
-  public void pushActionDisplayToSubscribers(DisplayType type, String message) {
+  public void pushActionDisplayToSubscribers(DisplayType type, Function<Language, String> message) {
 
   }
 
@@ -405,11 +410,6 @@ final class TestUser implements User {
 
   @Override
   public void kick(String reason) {
-
-  }
-
-  @Override
-  public void message(String key, Object... args) {
 
   }
 
